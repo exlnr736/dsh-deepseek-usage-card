@@ -17,11 +17,11 @@ DeepSeek Harness 的小型本地用量看板：顶部居中显示今日/本周�
 
 需要 DSH 桌面版或 Web 版；按项目 `package.json` 要求 Node ≥ 22.18。
 
-1. 从 [Releases](../../releases) 下载 `dsh-deepseek-usage-card-0.1.3.tgz`。
+1. 从 [Releases](../../releases) 下载 `dsh-deepseek-usage-card-0.1.4.tgz`。
 2. 在 DSH 的插件管理中添加这个本地包；或使用 DSH CLI：
 
    ```powershell
-   dsh plugin --profile <profile> add file:<path-to>/dsh-deepseek-usage-card-0.1.3.tgz
+   dsh plugin --profile <profile> add file:<path-to>/dsh-deepseek-usage-card-0.1.4.tgz
    ```
 
    开发时也可以直接在插件管理器选择源码目录。

@@ -167,6 +167,48 @@ test('daily buckets use the same contract and map to hour 0 of each local date',
   assert.equal(fake.calls[0].bucketParam, '86400')
 })
 
+test('a daily request accepts an hourly platform response and aggregates by local date', () => {
+  const t22 = localMs('2026-12-24', 22) / 1000
+  const t23 = localMs('2026-12-24', 23) / 1000
+  const t25 = localMs('2026-12-25', 0) / 1000
+  const amount = parseAmountPayload(amountPayload([
+    { time: t22, usage: { PROMPT_CACHE_HIT_TOKEN: 100, PROMPT_CACHE_MISS_TOKEN: 200, RESPONSE_TOKEN: 50, REQUEST: 2 } },
+    { time: t23, usage: { PROMPT_CACHE_HIT_TOKEN: 10, PROMPT_CACHE_MISS_TOKEN: 20, RESPONSE_TOKEN: 5 } },
+    { time: t25, usage: { PROMPT_CACHE_HIT_TOKEN: 1, PROMPT_CACHE_MISS_TOKEN: 2, RESPONSE_TOKEN: 3, REQUEST: 4 } },
+  ], '1h'))
+  const cost = parseCostPayload(costPayload([
+    { time: t22, cost: 0.12 },
+    { time: t23, cost: 0.08 },
+    { time: t25, cost: 0.5 },
+  ], 'CNY', '1h'))
+  const merged = mergePayloads({
+    amount,
+    cost,
+    requestedBucket: 86400,
+    offsetMinutes: 480,
+    startMs: localMs('2026-12-24', 0),
+    endMs: localMs('2026-12-26', 0),
+  })
+  assert.deepEqual(
+    merged.rows.map((r) => [r.date, r.hour, r.a, r.b, r.c, r.d, r.Q, Math.round(r.R * 100)]),
+    [
+      ['2026-12-24', 0, 110, 220, 55, 385, null, 20],
+      ['2026-12-25', 0, 1, 2, 3, 6, 4, 50],
+    ],
+  )
+  assert.throws(
+    () => mergePayloads({
+      amount,
+      cost: parseCostPayload(costPayload([{ time: t22, cost: 0.2 }], 'CNY', '1d')),
+      requestedBucket: 86400,
+      offsetMinutes: 480,
+      startMs: localMs('2026-12-24', 0),
+      endMs: localMs('2026-12-25', 0),
+    }),
+    /分桶粒度不一致/,
+  )
+})
+
 test('transient HTTP 500 is retried once, then succeeds', async () => {
   let first = true
   const fake = makeFakePlatform({

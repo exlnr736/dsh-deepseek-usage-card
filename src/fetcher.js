@@ -223,11 +223,20 @@ function hasAmountActivity(amountByTime) {
  * validate that the two payloads describe the same buckets.
  */
 export function mergePayloads({ amount, cost, requestedBucket, offsetMinutes = 480, startMs, endMs }) {
-  if (amount.bucket !== null && requestedBucket !== null && amount.bucket !== requestedBucket) {
+  const acceptable = (actual) =>
+    actual === null ||
+    requestedBucket === null ||
+    actual === requestedBucket ||
+    // Recent days may be served as hourly buckets even when daily was requested.
+    (requestedBucket === 86400 && actual === 3600)
+  if (!acceptable(amount.bucket)) {
     throw new PlatformError(`用量响应分桶粒度不符（期望 ${requestedBucket}，实际 ${amount.bucket}）`, { kind: 'schema' })
   }
-  if (cost.bucket !== null && requestedBucket !== null && cost.bucket !== requestedBucket) {
+  if (!acceptable(cost.bucket)) {
     throw new PlatformError(`费用响应分桶粒度不符（期望 ${requestedBucket}，实际 ${cost.bucket}）`, { kind: 'schema' })
+  }
+  if (amount.bucket !== null && cost.bucket !== null && amount.bucket !== cost.bucket) {
+    throw new PlatformError(`用量与费用响应分桶粒度不一致（用量 ${amount.bucket}，费用 ${cost.bucket}）`, { kind: 'schema' })
   }
   const activity = hasAmountActivity(amount.rows)
   if (activity) {
@@ -240,17 +249,17 @@ export function mergePayloads({ amount, cost, requestedBucket, offsetMinutes = 4
     }
   }
   const allTimes = [...new Set([...amount.rows.keys(), ...cost.rows.keys()])].sort((a, b) => a - b)
-  const rows = []
+  const rawRows = []
   for (const timeMs of allTimes) {
     if (timeMs < startMs || timeMs >= endMs) continue
     const p = msToParts(timeMs, offsetMinutes)
     if (p.minute !== 0) throw new PlatformError('时间桶未对齐到整点', { kind: 'schema' })
     const usage = amount.rows.get(timeMs) ?? { a: 0, b: 0, c: 0, d: 0, Q: 0 }
     const R = cost.rows.get(timeMs) ?? 0
-    rows.push({
+    rawRows.push({
       timeMs,
       date: p.date,
-      hour: requestedBucket === 86400 ? 0 : p.hour,
+      hour: p.hour,
       a: usage.a,
       b: usage.b,
       c: usage.c,
@@ -259,6 +268,33 @@ export function mergePayloads({ amount, cost, requestedBucket, offsetMinutes = 4
       R,
     })
   }
+  const hourlyFallback = requestedBucket === 86400 && (amount.bucket === 3600 || cost.bucket === 3600)
+  if (hourlyFallback) {
+    const byDate = new Map()
+    for (const row of rawRows) {
+      let agg = byDate.get(row.date)
+      if (!agg) {
+        agg = {
+          timeMs: row.timeMs - row.hour * HOUR_MS,
+          date: row.date,
+          hour: 0,
+          a: 0, b: 0, c: 0, d: 0, Q: 0, R: 0,
+          hasQ: true,
+        }
+        byDate.set(row.date, agg)
+      }
+      agg.a += row.a
+      agg.b += row.b
+      agg.c += row.c
+      agg.d += row.d
+      agg.R += row.R
+      if (row.Q === null) agg.hasQ = false
+      else agg.Q += row.Q
+    }
+    const rows = [...byDate.values()].map(({ hasQ, ...row }) => ({ ...row, Q: hasQ ? row.Q : null }))
+    return { rows, currency: cost.currency || 'CNY' }
+  }
+  const rows = rawRows.map((row) => ({ ...row, hour: requestedBucket === 86400 ? 0 : row.hour }))
   return { rows, currency: cost.currency || 'CNY' }
 }
 

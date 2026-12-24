@@ -14,7 +14,7 @@ export function fakeRow(overrides = {}) {
  * hourly(date, hour) and daily(date) return {a,b,c,Q,R}.
  * onRequest(info) may throw or return { status, body } to override behavior.
  */
-export function makeFakePlatform({ hourly = () => fakeRow(), daily = () => fakeRow(), onRequest = null } = {}) {
+export function makeFakePlatform({ hourly = () => fakeRow(), daily = () => fakeRow(), onRequest = null, hourlyOnDaily = false } = {}) {
   const calls = []
   async function fetchImpl(url, init = {}) {
     const parsed = new URL(String(url))
@@ -43,10 +43,11 @@ export function makeFakePlatform({ hourly = () => fakeRow(), daily = () => fakeR
     }
     const amountBuckets = []
     const costBuckets = []
-    const step = bucket === 86400 ? 86_400_000 : 3_600_000
+    const responseBucket = hourlyOnDaily && bucket === 86400 ? 3600 : bucket
+    const step = responseBucket === 86400 ? 86_400_000 : 3_600_000
     for (let t = startMs; t < endMs; t += step) {
       const parts = msToParts(t, OFFSET)
-      const row = bucket === 86400 ? daily(parts.date) : hourly(parts.date, parts.hour)
+      const row = responseBucket === 86400 ? daily(parts.date) : hourly(parts.date, parts.hour)
       if (!row) continue
       const time = Math.floor(t / 1000)
       if (!isCost) {
@@ -70,7 +71,7 @@ export function makeFakePlatform({ hourly = () => fakeRow(), daily = () => fakeR
           msg: '',
           data: {
             biz_data: {
-              bucket: bucket === 86400 ? '1d' : '1h',
+              bucket: responseBucket === 86400 ? '1d' : '1h',
               data: [{ currency: 'CNY', series: [{ model: 'deepseek-chat', buckets: costBuckets }] }],
             },
           },
@@ -80,7 +81,7 @@ export function makeFakePlatform({ hourly = () => fakeRow(), daily = () => fakeR
           msg: '',
           data: {
             biz_data: {
-              bucket: bucket === 86400 ? '1d' : '1h',
+              bucket: responseBucket === 86400 ? '1d' : '1h',
               series: [{ model: 'deepseek-chat', buckets: amountBuckets }],
             },
           },

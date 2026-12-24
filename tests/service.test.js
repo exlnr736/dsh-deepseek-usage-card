@@ -158,6 +158,35 @@ test('a second pull with unchanged data performs no month-file writes; scheduled
   assert.equal(fake.calls.length, callsBeforeSkipped)
 })
 
+test('a daily request answered with hourly buckets is aggregated without failing', async (t) => {
+  const now = at('2026-12-25', '01:00')
+  const platform = makeFakePlatform({
+    hourly: (d, h) => sampleDay(h),
+    daily: (d) => sampleDaily(d),
+    hourlyOnDaily: true,
+  })
+  const { service, fake } = setup(t, { now, envToken: TOKEN, platform })
+  await service.setConfig({ initialBackfillDays: 2 })
+  const result = await service.runPull({ reason: 'manual', nowMs: now })
+  assert.equal(result.ok, true, result.error)
+  assert.equal(result.cutoff, localMs('2026-12-25', 0))
+  assert.equal(fake.calls.filter((c) => c.bucket === 86400).length, 2, 'daily request: amount + cost')
+  assert.equal(fake.calls.filter((c) => c.bucket === 3600).length, 2, 'hourly request for Dec 24')
+
+  const dec = service._test.store.readMonth('2026-12')
+  const d23 = dec.records.find((r) => r.date === '2026-12-23' && r.hour === null)
+  assert.ok(d23, 'Dec 23 daily row must be built from hourly fallback')
+  assert.deepEqual(
+    [d23.a, d23.b, d23.c, d23.d, d23.Q, Math.round(d23.R * 100)],
+    [24276, 12000, 6276, 42552, 48, 480],
+  )
+  assert.equal(dec.records.filter((r) => r.date === '2026-12-24' && r.hour !== null).length, 24)
+  assert.equal(dec.records.some((r) => r.date === '2026-12-24' && r.hour === null), false, 'hourly-complete day is not duplicated as daily')
+  const meta = JSON.parse(readFileSync(join(service.dataDir, 'meta.json'), 'utf8'))
+  assert.equal(meta.lastError, null)
+  assert.equal(meta.lastSuccessAt, now)
+})
+
 test('a failed pull keeps previous data and watermark, marks offline cache, and a later pull recovers', async (t) => {
   let failing = false
   const platform = makeFakePlatform({
