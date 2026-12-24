@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DeepSeek usage card",
+    "description": "A local DeepSeek platform usage and spend card at the top of DSH, with day/week/month/quarter/year summaries, charts, peak/off-peak stats, backups, and deletion. Zero LLM calls."
+  }
+}

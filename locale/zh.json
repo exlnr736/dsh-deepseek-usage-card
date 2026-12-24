@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DeepSeek 用量看板",
+    "description": "在 DSH 顶部显示 DeepSeek 开放平台用量与消费的本地看板，支持日/周/月/季/年统计、趋势图、峰谷统计、备份与删除；全程零 LLM 请求。"
+  }
+}

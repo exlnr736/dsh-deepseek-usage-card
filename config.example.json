@@ -1,0 +1,22 @@
+{
+  "intervalHours": 6,
+  "decimals": {
+    "unitRequests": 1,
+    "unitOutput": 1,
+    "outputRate": 1,
+    "cacheHitRate": 2,
+    "unitTokens": 1,
+    "outputPerRequest": 1,
+    "requestsPerInput": 1,
+    "peakValley": 2
+  },
+  "weekStart": 1,
+  "timezoneOffsetMinutes": 480,
+  "budgetEnabled": false,
+  "dailyBudget": null,
+  "monthlyBudget": null,
+  "peakValleyCapPercent": 2000,
+  "initialBackfillDays": 30,
+  "timeoutMs": 15000,
+  "maxRetries": 1
+}
