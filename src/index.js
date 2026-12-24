@@ -6,6 +6,7 @@ import { createUsageService, defaultDataDir } from './service.js'
 
 export const name = 'deepseek-usage-card'
 export const API_PATH = '/dsh-usage-card/api'
+export const inject = ['webServer']
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024
 

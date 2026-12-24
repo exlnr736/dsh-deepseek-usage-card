@@ -10,7 +10,7 @@ import {
 } from '../src/service.js'
 import { cutoffFor } from '../src/scheduler.js'
 import { msToParts } from '../src/time.js'
-import { localMs, makeFakePlatform, sampleDaily, sampleDay } from './helpers.js'
+import { fakeRow, localMs, makeFakePlatform, sampleDaily, sampleDay } from './helpers.js'
 
 const TOKEN = 'unit-test-secret-token-do-not-export'
 const silent = { info() {}, warn() {}, error() {} }
@@ -58,13 +58,13 @@ function recordCounts(service) {
   return counts
 }
 
-test('manual pull at 18:03 covers yesterday + today through 17:00 and backfills daily history', async (t) => {
+test('manual pull at 18:03 covers yesterday + today including the 18:00-19:00 bucket and backfills daily history', async (t) => {
   const now = at('2026-12-24', '18:03')
   const { service, fake, dir } = setup(t, { now, envToken: TOKEN })
   await service.setConfig({ initialBackfillDays: 30 })
   const result = await service.runPull({ reason: 'manual', nowMs: now })
   assert.equal(result.ok, true, result.error)
-  assert.equal(result.cutoff, localMs('2026-12-24', 17))
+  assert.equal(result.cutoff, localMs('2026-12-24', 19))
   assert.equal(fake.calls.length, 8, 'two per-day hourly requests + two calendar-month daily chunks, each amount/cost')
   for (const call of fake.calls) {
     assert.equal(call.tz, '28800')
@@ -86,15 +86,15 @@ test('manual pull at 18:03 covers yesterday + today through 17:00 and backfills 
   const state = await service.getState('week')
   assert.equal(state.ok, true)
   assert.equal(state.today.fromDate, '2026-12-24')
-  assert.equal(state.today.totals.a, 17_136)
-  assert.equal(state.today.totals.b, 8_500)
-  assert.equal(state.today.totals.c, 4_386)
-  assert.equal(state.today.totals.Q, 34)
-  assert.ok(Math.abs(state.today.totals.R - 3.4) < 1e-12)
-  assert.equal(state.today.coverage.expectedCells, 17)
-  assert.equal(state.today.coverage.coveredCells, 17)
+  assert.equal(state.today.totals.a, 19_171)
+  assert.equal(state.today.totals.b, 9_500)
+  assert.equal(state.today.totals.c, 4_921)
+  assert.equal(state.today.totals.Q, 38)
+  assert.ok(Math.abs(state.today.totals.R - 3.8) < 1e-12)
+  assert.equal(state.today.coverage.expectedCells, 19)
+  assert.equal(state.today.coverage.coveredCells, 19)
   assert.equal(state.today.coverage.complete, true)
-  assert.equal(state.status.lastPullTime, localMs('2026-12-24', 17))
+  assert.equal(state.status.lastPullTime, localMs('2026-12-24', 19))
   assert.equal(state.status.lastSuccessAt, now)
   assert.equal(state.status.lastError, null)
   assert.equal(state.auth.hasToken, true)
@@ -104,21 +104,21 @@ test('manual pull at 18:03 covers yesterday + today through 17:00 and backfills 
   assert.equal(dayState.report.comparable, true)
   assert.notEqual(dayState.report.comparison.feePercent, null)
   assert.equal(dayState.report.notes.some((n) => n.includes('进行中')), true)
-  assert.equal(dayState.chart.labels.length, 17)
+  assert.equal(dayState.chart.labels.length, 19)
   assert.equal(dayState.chart.labels[0], '00:00')
-  assert.equal(dayState.chart.labels.at(-1), '16:00')
+  assert.equal(dayState.chart.labels.at(-1), '18:00')
 
   const dec = service._test.store.readMonth('2026-12')
   const nov = service._test.store.readMonth('2026-11')
-  assert.equal(dec.records.filter((r) => r.hour !== null).length, 41, '24h yesterday + 17h today')
+  assert.equal(dec.records.filter((r) => r.hour !== null).length, 43, '24h yesterday + 19h today')
   assert.equal(dec.records.filter((r) => r.hour === null).length, 22, 'Dec 1-22 daily fallback; Dec 23 is hourly')
   assert.equal(nov.records.filter((r) => r.hour === null).length, 7)
-  assert.equal(dec.records.some((r) => r.date === '2026-12-24' && r.hour >= 17), false, 'no record beyond cutoff')
+  assert.equal(dec.records.some((r) => r.date === '2026-12-24' && r.hour >= 19), false, 'no record beyond cutoff')
   assert.equal(dec.records.some((r) => r.date > '2026-12-24'), false)
   assert.deepEqual(dec.coverage.daily.map(({ fromDate, toDate }) => [fromDate, toDate]), [['2026-12-01', '2026-12-23']])
   assert.deepEqual(dec.coverage.hourly.map((x) => [x.date, x.fromHour, x.toHour]), [
     ['2026-12-23', 0, 23],
-    ['2026-12-24', 0, 16],
+    ['2026-12-24', 0, 18],
   ])
 
   const exported = await service.exportBackup('json')
@@ -169,9 +169,9 @@ test('a daily request answered with hourly buckets is aggregated without failing
   await service.setConfig({ initialBackfillDays: 2 })
   const result = await service.runPull({ reason: 'manual', nowMs: now })
   assert.equal(result.ok, true, result.error)
-  assert.equal(result.cutoff, localMs('2026-12-25', 0))
+  assert.equal(result.cutoff, localMs('2026-12-25', 2))
   assert.equal(fake.calls.filter((c) => c.bucket === 86400).length, 2, 'daily request: amount + cost')
-  assert.equal(fake.calls.filter((c) => c.bucket === 3600).length, 2, 'hourly request for Dec 24')
+  assert.equal(fake.calls.filter((c) => c.bucket === 3600).length, 4, 'hourly requests for Dec 24 + Dec 25 00:00-01:00')
 
   const dec = service._test.store.readMonth('2026-12')
   const d23 = dec.records.find((r) => r.date === '2026-12-23' && r.hour === null)
@@ -182,9 +182,51 @@ test('a daily request answered with hourly buckets is aggregated without failing
   )
   assert.equal(dec.records.filter((r) => r.date === '2026-12-24' && r.hour !== null).length, 24)
   assert.equal(dec.records.some((r) => r.date === '2026-12-24' && r.hour === null), false, 'hourly-complete day is not duplicated as daily')
+  assert.equal(dec.records.some((r) => r.date === '2026-12-25' && r.hour === 0 && r.a === 1000), true, 'newest hour is stored')
   const meta = JSON.parse(readFileSync(join(service.dataDir, 'meta.json'), 'utf8'))
   assert.equal(meta.lastError, null)
   assert.equal(meta.lastSuccessAt, now)
+})
+
+test('the latest hour is included, rewritten by the next pull, and safe only after the following hour', async (t) => {
+  let hourZeroA = 10
+  const platform = makeFakePlatform({
+    hourly: (d, h) => d === '2026-12-25' && h === 0
+      ? fakeRow({ a: hourZeroA, b: 0, c: 0, Q: 1, R: 0.2 })
+      : sampleDay(h),
+    daily: (d) => sampleDaily(d),
+  })
+  const t1 = at('2026-12-25', '01:00')
+  const t2 = at('2026-12-25', '01:30')
+  const t3 = at('2026-12-25', '02:00')
+  const { service, setNow } = setup(t, { now: t1, envToken: TOKEN, platform })
+  await service.setConfig({ initialBackfillDays: 0 })
+
+  const p1 = await service.runPull({ reason: 'manual', nowMs: t1 })
+  assert.equal(p1.ok, true, p1.error)
+  assert.equal(p1.cutoff, localMs('2026-12-25', 2))
+  let state = await service.getState('day')
+  assert.equal(state.today.coverage.expectedCells, 2)
+  assert.equal(state.today.coverage.coveredCells, 2)
+  assert.equal(state.today.totals.a, 10 + sampleDay(1).a, 'completed hour and current partial hour are both present')
+
+  setNow(t2)
+  hourZeroA = 11
+  const p2 = await service.runPull({ reason: 'manual', nowMs: t2 })
+  assert.equal(p2.ok, true, p2.error)
+  assert.equal(p2.cutoff, localMs('2026-12-25', 2))
+  state = await service.getState('day')
+  assert.equal(state.today.totals.a, 11 + sampleDay(1).a, 'same hours are overwritten before the next hour')
+
+  setNow(t3)
+  hourZeroA = 12
+  const p3 = await service.runPull({ reason: 'manual', nowMs: t3 })
+  assert.equal(p3.ok, true, p3.error)
+  assert.equal(p3.cutoff, localMs('2026-12-25', 3))
+  state = await service.getState('day')
+  assert.equal(state.today.coverage.expectedCells, 3)
+  assert.equal(state.today.coverage.coveredCells, 3)
+  assert.equal(state.today.totals.a, 12 + sampleDay(1).a + sampleDay(2).a, '00:00-01:00, 01:00-02:00 and the current 02:00-03:00 are present')
 })
 
 test('a failed pull keeps previous data and watermark, marks offline cache, and a later pull recovers', async (t) => {
@@ -213,21 +255,21 @@ test('a failed pull keeps previous data and watermark, marks offline cache, and 
   assert.equal(stateAfter.status.lastSuccessAt, stateBefore.status.lastSuccessAt)
   assert.equal(stateAfter.status.offline, true)
   assert.equal(stateAfter.today.totals.R, stateBefore.today.totals.R)
-  assert.equal(service._test.store.readMonth('2026-12').records.some((r) => r.date === '2026-12-24' && r.hour === 17), false)
+  assert.equal(service._test.store.readMonth('2026-12').records.some((r) => r.date === '2026-12-24' && r.hour === 19), false)
   const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))
   assert.match(meta.lastError.message, /HTTP 500/)
 
   failing = false
   const recovered = await service.runPull({ reason: 'manual', nowMs: later })
   assert.equal(recovered.ok, true, recovered.error)
-  assert.equal(recovered.cutoff, localMs('2026-12-24', 18))
+  assert.equal(recovered.cutoff, localMs('2026-12-24', 20))
   assert.equal(recovered.recordsWritten, 1)
   const stateRecovered = await service.getState('day')
   assert.equal(stateRecovered.status.offline, false)
   assert.equal(stateRecovered.status.lastError, null)
-  assert.equal(stateRecovered.status.lastPullTime, localMs('2026-12-24', 18))
+  assert.equal(stateRecovered.status.lastPullTime, localMs('2026-12-24', 20))
   assert.ok(stateRecovered.today.totals.R > stateBefore.today.totals.R)
-  assert.equal(stateRecovered.today.coverage.expectedCells, 18)
+  assert.equal(stateRecovered.today.coverage.expectedCells, 20)
 })
 
 test('a missing token produces a setup state without network requests or dirty metadata', async (t) => {
@@ -279,14 +321,14 @@ test('history survives a restart and credential writes/clears stay local', async
   second.dispose()
 })
 
-test('01:00 on Jan 1 closes Dec 31 into the old month file and the new month starts empty', async (t) => {
+test('01:00 on Jan 1 closes Dec 31 into the old month file and stores the newest hour in the new month', async (t) => {
   const now = at('2027-01-01', '01:00')
   const { service, dir } = setup(t, { now, envToken: TOKEN })
   await service.setConfig({ initialBackfillDays: 3 })
   const result = await service.runPull({ reason: 'manual', nowMs: now })
   assert.equal(result.ok, true, result.error)
-  assert.equal(result.cutoff, localMs('2027-01-01', 0))
-  assert.deepEqual(readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.json$/.test(f)).sort(), ['2026-12.json'])
+  assert.equal(result.cutoff, localMs('2027-01-01', 2))
+  assert.deepEqual(readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.json$/.test(f)).sort(), ['2026-12.json', '2027-01.json'])
   const dec = service._test.store.readMonth('2026-12')
   assert.equal(dec.records.filter((r) => r.date === '2026-12-31' && r.hour !== null).length, 24)
   assert.equal(dec.records.some((r) => r.date === '2026-12-31' && r.hour === 23 && r.Q === 2), true)
@@ -294,15 +336,15 @@ test('01:00 on Jan 1 closes Dec 31 into the old month file and the new month sta
   assert.equal(dec.records.filter((r) => r.hour === null).map((r) => r.date).join(','), '2026-12-29,2026-12-30')
   const state = await service.getState('month')
   assert.equal(state.anchorDate, '2027-01-01')
-  assert.equal(state.today.hasData, false)
-  assert.equal(state.today.coverage.expectedCells, 0)
+  assert.equal(state.today.hasData, true)
+  assert.equal(state.today.coverage.expectedCells, 2)
   assert.equal(state.week.hasData, true)
-  assert.ok(Math.abs(state.week.totals.R - (2.4 * 2 + 4.8)) < 1e-9, 'Dec 29-30 daily + Dec 31 hourly')
+  assert.ok(Math.abs(state.week.totals.R - (2.4 * 2 + 4.8 + 0.4)) < 1e-9, 'Dec 29-30 daily + Dec 31 hourly + Jan 1 hours 0-1')
   assert.equal(state.report.previous.fromDate, '2026-12-01')
   assert.equal(state.report.previous.hasData, true)
   assert.equal(state.report.previous.coverage.complete, false)
   assert.equal(state.report.comparison.feePercent, null)
-  assert.equal(state.months.join(','), '2026-12')
+  assert.equal(state.months.join(','), '2026-12,2027-01')
 })
 
 test('config and token validation are strict where needed and clamps where documented', async (t) => {
@@ -393,6 +435,49 @@ test('raising history backfill days fills newly included older daily gaps on the
     afterDoc.records.filter((r) => r.hour === null).map((r) => r.date),
     ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'],
   )
+})
+
+test('every service start triggers an immediate pull even when the watermark is already current', async (t) => {
+  const now = at('2026-12-25', '05:11')
+  const platform = makeFakePlatform({
+    hourly: (d, h) => sampleDay(h),
+    daily: (d) => sampleDaily(d),
+  })
+  const dir = mkdtempSync(join(tmpdir(), 'dsuc-startup-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const first = createUsageService({
+    dataDir: dir,
+    fetchImpl: platform.fetchImpl,
+    now: () => now,
+    envToken: TOKEN,
+    scheduleTimers: false,
+    logger: silent,
+    fetchOptions: { minRequestGapMs: 0, retryDelayMs: 0 },
+  })
+  await first.setConfig({ initialBackfillDays: 0 })
+  const pull = await first.runPull({ reason: 'manual', nowMs: now })
+  assert.equal(pull.ok, true, pull.error)
+  const callsBeforeStart = platform.calls.length
+  const metaBefore = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))
+  assert.equal(metaBefore.lastPullTime, localMs('2026-12-25', 6))
+
+  const second = createUsageService({
+    dataDir: dir,
+    fetchImpl: platform.fetchImpl,
+    now: () => now,
+    envToken: TOKEN,
+    scheduleTimers: true,
+    catchUpDelayMs: 0,
+    logger: silent,
+    fetchOptions: { minRequestGapMs: 0, retryDelayMs: 0 },
+  })
+  await second.start()
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  const metaAfter = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))
+  assert.ok(platform.calls.length > callsBeforeStart, 'startup must contact the platform even when up to date')
+  assert.equal(metaAfter.lastPullTime, metaBefore.lastPullTime)
+  assert.equal(metaAfter.lastPullReason, 'startup')
+  second.dispose()
 })
 
 function nextAfter(nowMs, intervalHours) {

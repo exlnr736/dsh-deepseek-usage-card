@@ -301,10 +301,9 @@ export function createUsageService(options = {}) {
       catchUpTimer = null
       if (disposed) return
       const current = now()
-      const cutoff = cutoffFor(current, config.timezoneOffsetMinutes)
-      if (meta.lastPullTime === null || meta.lastPullTime < cutoff) {
-        await runPull({ reason: 'startup', nowMs: current })
-      }
+      // Every DSH start refreshes once, even if the watermark is already
+      // current. The latest hour is provisional and may be overwritten.
+      await runPull({ reason: 'startup', nowMs: current })
     }, catchUpDelayMs)
     catchUpTimer.unref?.()
   }
@@ -318,8 +317,8 @@ export function createUsageService(options = {}) {
     if (!credential) {
       return { ok: false, code: 'NO_TOKEN', error: '未配置平台 userToken（请在用量看板设置中填写）' }
     }
-    const manual = reason === 'manual'
-    if (!manual && meta.lastPullTime !== null && cutoff <= meta.lastPullTime) {
+    const force = reason === 'manual' || reason === 'startup'
+    if (!force && meta.lastPullTime !== null && cutoff <= meta.lastPullTime) {
       return { ok: true, upToDate: true, cutoff }
     }
 
@@ -559,7 +558,11 @@ export function createUsageService(options = {}) {
         currency: meta.currency || 'CNY',
         offline: !!(lastError && meta.lastSuccessAt),
         lastSuccessText: meta.lastSuccessAt === null || meta.lastSuccessAt === undefined ? '—' : formatDateTime(meta.lastSuccessAt, offset),
-        lastPullText: effectiveWatermarkMs === null || effectiveWatermarkMs === undefined ? '—' : formatDateTime(effectiveWatermarkMs, offset),
+        lastPullText: effectiveWatermarkMs === null || effectiveWatermarkMs === undefined
+          ? '—'
+          : meta.lastPullTime !== null && Number.isFinite(meta.lastPullTime)
+            ? formatDateTime(effectiveWatermarkMs - HOUR_MS, offset) + '（含当前小时）'
+            : formatDateTime(effectiveWatermarkMs, offset),
         nextPullText: formatDateTime(nextAt, offset),
         generatedText: formatDateTime(currentMs, offset),
       },

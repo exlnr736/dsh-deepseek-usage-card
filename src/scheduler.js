@@ -12,7 +12,6 @@ import {
 
 export const ALLOWED_INTERVAL_HOURS = Object.freeze([1, 2, 4, 6, 12, 24])
 export const DEFAULT_INTERVAL_HOURS = 6
-export const SAFETY_LAG_MS = HOUR_MS
 export const ANCHOR_HOUR = 1
 export const MAX_TIMER_DELAY_MS = 2_147_000_000
 
@@ -59,12 +58,23 @@ export function lastScheduledAt(nowMs, intervalHours = DEFAULT_INTERVAL_HOURS, o
 }
 
 /**
- * Watermark cutoff for a pull at `nowMs`: one safety hour behind, then floored
- * to a complete local hour. At 18:03 the covered range ends at 17:00, so the
- * 16:00-17:00 bucket is included and 17:00-18:00 is not.
+ * Fetch cutoff (exclusive end) for a pull at `nowMs`: include the bucket for
+ * the local hour currently in progress, so the latest partial data is visible.
+ * It stays provisional and is re-fetched/overwritten by the next pull.
+ * At 01:30 the cutoff is 02:00, so both 00:00-01:00 and the partial
+ * 01:00-02:00 bucket are included.
  */
 export function cutoffFor(nowMs, offsetMinutes = DEFAULT_OFFSET_MINUTES) {
-  return floorToHour(nowMs - SAFETY_LAG_MS, offsetMinutes)
+  return floorToHour(nowMs, offsetMinutes) + HOUR_MS
+}
+
+/**
+ * Latest safe boundary for a pull at `nowMs`: one hour behind the start of the
+ * current hour. At 02:00 this is 01:00, so the 00:00-01:00 bucket is safe while
+ * the just-finished 01:00-02:00 and in-progress 02:00-03:00 remain provisional.
+ */
+export function safeCutoffFor(nowMs, offsetMinutes = DEFAULT_OFFSET_MINUTES) {
+  return floorToHour(nowMs - HOUR_MS, offsetMinutes)
 }
 
 export function describeSchedule(intervalHours, offsetMinutes = DEFAULT_OFFSET_MINUTES) {

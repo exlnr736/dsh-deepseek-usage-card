@@ -55,6 +55,7 @@ window.__ModuleLoader__.load({
       ".dsuc-btn.dsuc-primary{background:var(--dsw-alias-brand-primary,#4d6bfe);border-color:transparent;color:#fff;}",
       ".dsuc-btn.dsuc-danger{color:var(--dsw-alias-state-error-primary,#dc2626);} .dsuc-btn.dsuc-active{border-color:var(--dsw-alias-brand-primary,#4d6bfe);color:var(--dsw-alias-brand-primary,#4d6bfe);background:var(--dsw-alias-bg-layer-1,#fff);}",
       ".dsuc-btn.dsuc-small{padding:2px 8px;font-size:11px;}",
+      ".dsuc-copy{border:1px solid rgba(77,107,254,.28);background:rgba(77,107,254,.09);color:var(--dsw-alias-brand-primary,#4d6bfe);border-radius:6px;padding:1px 8px;margin-left:4px;font:inherit;font-size:11.5px;line-height:1.5;cursor:pointer;vertical-align:1px;} .dsuc-copy:hover{background:rgba(77,107,254,.16);} body[data-ds-dark-theme] .dsuc-copy{background:rgba(125,150,255,.14);border-color:rgba(125,150,255,.35);}",
       ".dsuc-stack{display:flex;flex-direction:column;gap:10px;} .dsuc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;} .dsuc-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}",
       ".dsuc-fresh{font-size:11px;color:var(--dsw-alias-label-secondary,#667085);}",
       ".dsuc-banner{border-radius:9px;padding:8px 10px;font-size:12px;white-space:pre-wrap;} .dsuc-banner.info{background:rgba(77,107,254,.08);border:1px solid rgba(77,107,254,.28);} .dsuc-banner.warn{background:rgba(217,119,6,.09);border:1px solid rgba(217,119,6,.32);} .dsuc-banner.error{background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.30);}",
@@ -63,7 +64,7 @@ window.__ModuleLoader__.load({
       ".dsuc-block-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:7px;} .dsuc-block-title{font-weight:650;font-size:13px;} .dsuc-badge{display:inline-flex;align-items:center;border-radius:99px;padding:1px 7px;font-size:10px;border:1px solid var(--dsw-alias-border-l1,rgba(15,23,42,.16));color:var(--dsw-alias-label-secondary,#667085);margin-left:5px;vertical-align:1px;} .dsuc-badge.brand{color:var(--dsw-alias-brand-primary,#4d6bfe);border-color:rgba(77,107,254,.3);} .dsuc-badge.warn{color:var(--dsw-alias-state-warn-primary,#d97706);border-color:rgba(217,119,6,.3);}",
       ".dsuc-metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:7px;}",
       ".dsuc-metric{background:var(--dsw-alias-bg-layer-2,#f6f7f9);border-radius:8px;padding:6px 8px;min-width:0;} .dsuc-mlabel{font-size:11px;color:var(--dsw-alias-label-secondary,#667085);} .dsuc-mvalue{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}",
-      ".dsuc-raw{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:2px 10px;margin-top:8px;font-size:11px;color:var(--dsw-alias-label-secondary,#667085);font-variant-numeric:tabular-nums;} .dsuc-raw b{font-weight:500;color:var(--dsw-alias-label-primary,#1f2328);}",
+      ".dsuc-raw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px 10px;margin-top:8px;font-size:11px;color:var(--dsw-alias-label-secondary,#667085);font-variant-numeric:tabular-nums;} .dsuc-raw>div{min-width:0;white-space:nowrap;} .dsuc-raw b{font-weight:500;color:var(--dsw-alias-label-primary,#1f2328);}",
       ".dsuc-note{font-size:11px;color:var(--dsw-alias-label-secondary,#667085);margin-top:7px;}",
       ".dsuc-empty{padding:10px 4px;color:var(--dsw-alias-label-secondary,#667085);}",
       ".dsuc-compare{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px;} .dsuc-chip{background:var(--dsw-alias-bg-layer-2,#f6f7f9);border-radius:8px;padding:6px 8px;} .dsuc-chip .k{font-size:11px;color:var(--dsw-alias-label-secondary,#667085);} .dsuc-chip .v{font-weight:600;font-variant-numeric:tabular-nums;}",
@@ -92,6 +93,7 @@ window.__ModuleLoader__.load({
       ".dsuc-bar{top:8px;height:28px;max-width:min(1000px,calc(100vw - 300px));font-size:14px;gap:10px;} .dsuc-bar .dsuc-muted{font-size:13px;} .dsuc-bar strong{font-weight:650;}",
       "@media (max-width:1100px){.dsuc-bar .dsuc-optional{display:none;}}",
       "@media (max-width:1000px){.dsuc-bar{max-width:calc(100vw - 24px);} .dsuc-bar .dsuc-optional{display:none;}}",
+      "@media (max-width:760px){.dsuc-raw{grid-template-columns:repeat(2,minmax(0,1fr));}}",
     ].join("\n");
 
     function ensureStyles() {
@@ -164,9 +166,15 @@ window.__ModuleLoader__.load({
       }
       return "green";
     }
-    /** Week cost uses the week-over-week fee alert level (error/warn/good). */
-    function weekCostTone(weekAlerts, hasData) {
+    /** Week cost uses the week-over-week fee alert; an exceeded monthly budget turns it red. */
+    function weekCostTone(weekAlerts, hasData, budgetAlerts) {
       if (hasData === false) return "neutral";
+      const budgets = Array.isArray(budgetAlerts) ? budgetAlerts : [];
+      const monthly = budgets.find((a) => a && typeof a.text === "string" && /月预算/.test(a.text));
+      if (monthly) {
+        if (monthly.level === "error") return "red";
+        if (monthly.level === "warn") return "orange";
+      }
       const list = Array.isArray(weekAlerts) ? weekAlerts : [];
       const feeAlert = list.find((a) => a && typeof a.text === "string" && /消费/.test(a.text));
       if (!feeAlert) return "green";
@@ -177,6 +185,47 @@ window.__ModuleLoader__.load({
     /** Week hit rate is only shown while it is an orange/red warning. */
     function showWeekHit(tone) {
       return tone === "red" || tone === "orange";
+    }
+    function chartValue(v, metric, capPercent) {
+      if (typeof v !== "number" || !Number.isFinite(v)) return v;
+      if (metric === "hitRate") return Math.max(0, Math.min(100, v));
+      if (metric === "peakValley") {
+        const cap = Number(capPercent);
+        if (Number.isFinite(cap) && cap >= 0) return Math.min(v, cap);
+      }
+      return v;
+    }
+    /** Chart y-range: default [min*0.9, max*1.1]; hit rate is always [min*0.9, 100]. */
+    function chartRange(values, metric, capPercent) {
+      const numeric = (Array.isArray(values) ? values : [])
+        .map((v) => chartValue(v, metric, capPercent))
+        .filter((v) => typeof v === "number" && Number.isFinite(v));
+      if (numeric.length === 0) return null;
+      const rawMin = Math.min(...numeric);
+      const rawMax = Math.max(...numeric);
+      if (metric === "hitRate") return { lo: rawMin * 0.9, hi: 100 };
+      let lo = rawMin * 0.9;
+      let hi = rawMax * 1.1;
+      if (metric === "peakValley") {
+        const cap = Number(capPercent);
+        if (Number.isFinite(cap) && cap >= 0) {
+          lo = Math.min(lo, cap);
+          hi = Math.min(hi, cap);
+        }
+      }
+      if (!(hi > lo)) {
+        const cap = Number(capPercent);
+        if (metric === "peakValley" && Number.isFinite(cap) && cap >= 0 && lo >= cap) hi = lo;
+        else hi = lo + 1;
+        if (metric === "peakValley" && Number.isFinite(cap) && cap >= 0) hi = Math.min(hi, cap);
+      }
+      return { lo: lo, hi: hi };
+    }
+    function chartValueText(v, metric) {
+      if (typeof v !== "number" || !Number.isFinite(v)) return "N/A";
+      if (metric === "cost") return formatMoney(v);
+      if (metric === "tokens") return formatCompact(v);
+      return Number(v).toFixed(2) + "%";
     }
     function toDraft(config) {
       return {
@@ -246,12 +295,33 @@ window.__ModuleLoader__.load({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    async function copyText(text) {
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+      } catch (error) {
+        // Fall back to a selected textarea when the clipboard API is blocked.
+      }
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } finally { area.remove(); }
+      if (!ok) throw new Error("复制失败，请手动选择命令文本");
+    }
     function exportSvg(svg, filename) {
       if (!svg) throw new Error("图表尚未渲染");
       const clone = svg.cloneNode(true);
       clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
       clone.setAttribute("width", "1360");
       clone.setAttribute("height", "400");
+      clone.querySelectorAll("[data-dsuc-tooltip]").forEach((el) => el.remove());
       const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
       downloadText(filename, "image/svg+xml", xml);
     }
@@ -262,6 +332,7 @@ window.__ModuleLoader__.load({
         clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
         clone.setAttribute("width", "1360");
         clone.setAttribute("height", "400");
+        clone.querySelectorAll("[data-dsuc-tooltip]").forEach((el) => el.remove());
         const xml = new XMLSerializer().serializeToString(clone);
         const svgBlob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
         const url = URL.createObjectURL(svgBlob);
@@ -358,33 +429,43 @@ window.__ModuleLoader__.load({
       return h("text", { x: props.x, y: props.y, fill: "#667085", fontSize: "11", textAnchor: props.anchor || "start", dominantBaseline: "middle" }, props.children);
     }
     function LineChart(props) {
+      const [hoverIndex, setHoverIndex] = React.useState(null);
       const chart = props.chart || { labels: [], series: {} };
       const labels = chart.labels || [];
       const values = (chart.series && chart.series[props.metric]) || [];
+      const plotValues = values.map((v) => chartValue(v, props.metric, props.peakValleyCapPercent));
       const W = 680, H = 200, left = 54, right = 16, top = 16, bottom = 30;
-      const numeric = values.filter((v) => typeof v === "number" && Number.isFinite(v));
-      if (labels.length === 0 || numeric.length === 0) {
+      const range = chartRange(values, props.metric, props.peakValleyCapPercent);
+      if (labels.length === 0 || range === null) {
         return h("div", { className: "dsuc-empty", style: { padding: "20px 12px", textAlign: "center", background: "#fff", borderRadius: "10px" } }, "该指标在当前周期暂无图表数据");
       }
-      const rawMax = Math.max(...numeric);
-      const hi = rawMax > 0 ? rawMax * 1.05 : 1;
-      const lo = 0;
+      const hi = range.hi;
+      const lo = range.lo;
       const plotW = W - left - right;
       const plotH = H - top - bottom;
       const xAt = (i) => labels.length === 1 ? left + plotW / 2 : left + (i / (labels.length - 1)) * plotW;
-      const yAt = (v) => H - bottom - ((v - lo) / (hi - lo)) * plotH;
+      const yAt = (v) => hi > lo ? H - bottom - ((v - lo) / (hi - lo)) * plotH : H - bottom - plotH / 2;
       const paths = [];
       let current = "";
-      for (let i = 0; i < values.length; i += 1) {
-        const v = values[i];
+      for (let i = 0; i < plotValues.length; i += 1) {
+        const v = plotValues[i];
         if (typeof v !== "number" || !Number.isFinite(v)) { if (current !== "") { paths.push(current); current = ""; } continue; }
         current += (current === "" ? "M" : " L") + xAt(i).toFixed(1) + " " + yAt(v).toFixed(1);
       }
       if (current !== "") paths.push(current);
-      const tickFormat = (v) => props.metric === "cost" ? "¥" + Number(v).toFixed(2) : props.metric === "tokens" ? formatCompact(v) : Number(v).toFixed(0) + "%";
+      const span = Math.abs(hi - lo);
+      const tickFormat = (v) => {
+        if (props.metric === "cost") return "¥" + Number(v).toFixed(span > 0 && span < 0.1 ? 4 : 2);
+        if (props.metric === "tokens") return formatCompact(v);
+        return Number(v).toFixed(span > 0 && span < 20 ? (span < 3 ? 2 : 1) : 0) + "%";
+      };
       const ticks = [hi, (hi + lo) / 2, lo];
       const xTickIndexes = Array.from(new Set(labels.length === 1 ? [0] : [0, Math.floor((labels.length - 1) / 2), labels.length - 1]));
       const color = CHART_COLORS[props.metric] || "#4d6bfe";
+      const hoverValue = hoverIndex === null ? null : plotValues[hoverIndex];
+      const hoverText = hoverIndex !== null && typeof hoverValue === "number" && Number.isFinite(hoverValue)
+        ? labels[hoverIndex] + "：" + chartValueText(hoverValue, props.metric)
+        : "";
       return h("svg", { ref: props.svgRef, viewBox: "0 0 " + W + " " + H, width: "100%", role: "img", "aria-label": props.metricLabel + " 折线图", style: { display: "block", maxHeight: "240px" } },
         h("rect", { x: 0, y: 0, width: W, height: H, fill: "#ffffff" }),
         ticks.map((tick, i) => {
@@ -396,12 +477,26 @@ window.__ModuleLoader__.load({
         }),
         xTickIndexes.map((idx) => h(TickText, { key: "x" + idx, x: xAt(idx), y: H - 10, anchor: idx === 0 ? "start" : idx === labels.length - 1 ? "end" : "middle" }, labels[idx])),
         paths.map((d, i) => h("path", { key: "path" + i, d: d, fill: "none", stroke: color, strokeWidth: 2.6, strokeLinecap: "round", strokeLinejoin: "round" })),
-        values.map((v, i) => typeof v === "number" && Number.isFinite(v) ? h("g", { key: "dot" + i },
-          h("circle", { cx: xAt(i), cy: yAt(v), r: 12, fill: "transparent", pointerEvents: "all", style: { cursor: "pointer" } },
-            h("title", null, labels[i] + "：" + (props.metric === "cost" ? formatMoney(v) : props.metric === "tokens" ? formatCompact(v) : Number(v).toFixed(2) + "%"))
-          ),
+        plotValues.map((v, i) => typeof v === "number" && Number.isFinite(v) ? h("g", { key: "dot" + i },
+          h("circle", { cx: xAt(i), cy: yAt(v), r: 12, fill: "transparent", pointerEvents: "all", style: { cursor: "pointer" }, "aria-label": labels[i] + "：" + chartValueText(v, props.metric),
+            onMouseEnter: () => setHoverIndex(i), onMouseMove: () => setHoverIndex(i), onMouseLeave: () => setHoverIndex((prev) => prev === i ? null : prev)
+          }),
           h("circle", { cx: xAt(i), cy: yAt(v), r: labels.length > 45 ? 3.4 : 4.8, fill: color, stroke: "#ffffff", strokeWidth: 1.4, pointerEvents: "none" })
-        ) : null)
+        ) : null),
+        hoverIndex !== null && hoverText !== "" ? (() => {
+          const x = xAt(hoverIndex);
+          const y = yAt(hoverValue);
+          const tipW = Math.max(72, hoverText.length * 6.8 + 18);
+          let tipX = x + 10;
+          if (tipX + tipW > W - right) tipX = x - tipW - 10;
+          tipX = Math.max(left, Math.min(W - right - tipW, tipX));
+          let tipY = y - 32;
+          if (tipY < 2) tipY = y + 12;
+          return h("g", { "data-dsuc-tooltip": "true", pointerEvents: "none" },
+            h("rect", { x: tipX, y: tipY, width: tipW, height: 24, rx: 6, fill: "#111827" }),
+            h("text", { x: tipX + 9, y: tipY + 16, fill: "#ffffff", fontSize: 11 }, hoverText)
+          );
+        })() : null
       );
     }
     function ChartPanel(props) {
@@ -417,7 +512,7 @@ window.__ModuleLoader__.load({
             h(Btn, { small: true, disabled: chart.labels.length === 0, onClick: () => { exportPng(svgRef.current, base + ".png").then(() => props.onNotice("已导出 PNG")).catch((e) => props.onError(e.message || String(e))); } }, "导出 PNG")
           )
         ),
-        h("div", { className: "dsuc-chart-card" }, h(LineChart, { chart: chart, metric: props.metric, metricLabel: metricLabel, svgRef: svgRef }))
+        h("div", { className: "dsuc-chart-card" }, h(LineChart, { chart: chart, metric: props.metric, metricLabel: metricLabel, svgRef: svgRef, peakValleyCapPercent: props.peakValleyCapPercent }))
       );
     }
 
@@ -470,6 +565,26 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         let alive = true;
+        let retryTimer = null;
+        let planTimer = null;
+        const planNext = (doc) => {
+          if (!alive) return;
+          if (planTimer !== null) clearTimeout(planTimer);
+          if (doc && doc.status && doc.status.phase === "pulling") {
+            planTimer = setTimeout(() => {
+              planTimer = null;
+              if (alive) load();
+            }, 3000);
+            return;
+          }
+          const next = doc && doc.status && Number.isFinite(doc.status.nextPullAt) ? doc.status.nextPullAt : null;
+          if (next === null) return;
+          const delay = Math.max(5000, next + 15000 - Date.now());
+          planTimer = setTimeout(() => {
+            planTimer = null;
+            if (alive) load();
+          }, delay);
+        };
         const load = async () => {
           try {
             const doc = await requestState(viewRef.current);
@@ -479,17 +594,31 @@ window.__ModuleLoader__.load({
             setData(doc);
             setView(doc.view || viewRef.current);
             if (!dirtyRef.current) { setDraft(toDraft(doc.config)); setDirty(false); }
+            planNext(doc);
           } catch (e) {
-            if (alive) setConnError(e && e.message ? e.message : "读取状态失败");
+            if (alive) {
+              setConnError(e && e.message ? e.message : "读取状态失败");
+              if (retryTimer === null) {
+                retryTimer = setTimeout(() => {
+                  retryTimer = null;
+                  if (alive) load();
+                }, 2500);
+              }
+            }
           }
         };
         load();
-        const id = setInterval(() => { if (typeof document === "undefined" || !document.hidden) load(); }, 60000);
-        const onVisible = () => { if (!document.hidden) load(); };
-        const onFocus = () => { load(); };
-        document.addEventListener("visibilitychange", onVisible);
-        window.addEventListener("focus", onFocus);
-        return () => { alive = false; clearInterval(id); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onFocus); };
+        // The host's startup pull runs after its web server becomes ready. Check
+        // a few times only around startup; afterwards read state only at the
+        // next scheduled pull (+15s), on a failed connection, or after a
+        // manual/scheduled pull is already in progress. No focus/open polling.
+        const settleTimers = [6000, 15000, 30000].map((ms) => setTimeout(() => { if (alive) load(); }, ms));
+        return () => {
+          alive = false;
+          settleTimers.forEach((timer) => clearTimeout(timer));
+          if (retryTimer !== null) clearTimeout(retryTimer);
+          if (planTimer !== null) clearTimeout(planTimer);
+        };
       }, []);
 
       function absorb(doc) {
@@ -654,7 +783,7 @@ window.__ModuleLoader__.load({
       const weekHas = !!(data && data.week && data.week.hasData);
       const todayCostTone = data ? budgetTone(data.today?.totals?.R, data.config?.dailyBudget, data.config?.budgetEnabled, todayHas) : "neutral";
       const todayHitTone = data && data.today?.metrics?.cacheHitRate ? hitTone(data.today.metrics.cacheHitRate.value) : "neutral";
-      const weekCostToneValue = data ? weekCostTone(data.weekAlerts, weekHas) : "neutral";
+      const weekCostToneValue = data ? weekCostTone(data.weekAlerts, weekHas, data.alerts) : "neutral";
       const weekHitTone = data && data.week?.metrics?.cacheHitRate ? hitTone(data.week.metrics.cacheHitRate.value) : "neutral";
 
       const bar = h("button", { ref: barRef, type: "button", className: "dsuc-bar", "aria-expanded": open, "aria-label": "打开 DeepSeek 用量看板", title: "点击展开 / 收起用量看板", onClick: () => { if (!open) setTab("overview"); setOpen(!open); } },
@@ -720,7 +849,7 @@ window.__ModuleLoader__.load({
             h("summary", null, "对比：" + prev.label + "（" + dateRange(prev) + "）" + (prev.coverage && prev.coverage.complete ? "" : " · 覆盖不完整")),
             h(PeriodBlock, { summary: prev, title: prev.label })
           ),
-          h(ChartPanel, { chart: data.chart, view: data.view, metric: chartMetric, onMetric: setChartMetric, onError: setError, onNotice: setNotice })
+          h(ChartPanel, { chart: data.chart, view: data.view, metric: chartMetric, onMetric: setChartMetric, onError: setError, onNotice: setNotice, peakValleyCapPercent: data.config ? data.config.peakValleyCapPercent : 2000 })
         );
       }
       function renderSettings() {
@@ -795,21 +924,29 @@ window.__ModuleLoader__.load({
         );
       }
       function renderHelp() {
+        const tokenCommand = "JSON.parse(localStorage.getItem('userToken')).value";
         return h("div", { className: "dsuc-help" },
           h("h4", null, "数据来源与凭据"),
           h("p", null, "用量与消费来自 platform.deepseek.com 的账户级接口，只在本机拉取和计算，不调用任何 LLM。"),
           h("p", null, "userToken 获取：浏览器登录 platform.deepseek.com → F12 → 控制台执行 ",
-            h("code", null, "JSON.parse(localStorage.getItem('userToken')).value"), " → 复制输出值到“设置与备份”。它不是 API Key。"),
-          h("p", null, "userToken 只保存在本机 credentials.json（权限 0600），不会显示、不会进入日志或导出备份。"),
+            h("code", null, tokenCommand), " ",
+            h("button", { type: "button", className: "dsuc-copy", title: "复制获取 userToken 的命令", onClick: async () => {
+              try { await copyText(tokenCommand); setNotice("已复制获取 userToken 的命令"); }
+              catch (error) { setError(error && error.message ? error.message : String(error)); }
+            } }, "复制"),
+            " → 复制输出值到“设置与备份”。它不是 API Key。"),
+          h("p", null, "userToken 只保存在本机 credentials.json（程序尝试设为 0600；Windows 实际由用户目录 ACL 保护），不会显示、不会进入日志或导出备份。它无法防住同一 Windows 账户下能读文件的其它程序或 DSH 工具；严格隔离请使用独立系统账户/虚拟机，或改用环境变量提供并删除本地凭据。"),
           h("h4", null, "调度与历史回补"),
           h("ul", null,
-            h("li", null, "拉取锚点固定在每天 01:00，可选 1 / 2 / 4 / 6 / 12 / 24 小时（默认 6 → 01:00、07:00、13:00、19:00）；每次只取到 1 小时前的完整小时。"),
+            h("li", null, "拉取锚点固定在每天 01:00，可选 1 / 2 / 4 / 6 / 12 / 24 小时（默认 6 → 01:00、07:00、13:00、19:00）。每次会取到当前正在进行的小时（含本小时到目前为止的数据），因此顶部显示与平台当前值一致；该小时和刚结束的小时仍是临时数据，下次刷新会重新拉取并覆盖，再经过下一个整点后的刷新才视为稳定。每次启动 DSH 也会立即刷新一次。"),
             h("li", null, "历史回补天数：向前回补多少天的日汇总。首次同步会立即回补；之后调大它，会在下一次成功拉取时补拉更早的缺失日期（最多 366 天）。平台只保留最近两天的小时数据，更早的小时无法回补。"),
             h("li", null, "缺口会显示“有缺口”，不会补 0；Q 请求数拿不到时显示 N/A。时区为固定 UTC 偏移，默认北京时间；不支持夏令时地区。")
           ),
           h("h4", null, "峰谷消耗比"),
           h("p", null, "峰时：周一至周五（非法定节假日）09:00–12:00、14:00–18:00（北京时间）；其余时段为谷时。"),
           h("p", null, "峰/谷消费由已保存的小时费用桶本地归集；没有小时费用明细的日汇总不会估算峰谷值，该区间显示 N/A。节假日表内置 2026–2027 年，来源：国务院办公厅通知（经 dsh-fenggu-time 整理，本插件不依赖它运行）。"),
+          h("h4", null, "趋势图"),
+          h("p", null, "纵轴默认取本段时间的最小值 × 90% 到最大值 × 110%；缓存命中率上限固定为 100%，下限为最小值 × 90%。峰谷比受设置中的“峰谷比上限”限制（默认 2000%），图表点与上限都不会超过该值。"),
           h("h4", null, "本地数据文件"),
           h("p", { className: "dsuc-mono" }, data.dataDir),
           h("ul", null,
@@ -819,7 +956,7 @@ window.__ModuleLoader__.load({
             h("li", null, h("code", null, "YYYY-MM.json"), "：按月记录（每小时明细 + 日汇总回填）与覆盖区间；可直接手动删除某月文件")
           ),
           h("h4", null, "提醒与颜色"),
-          h("p", null, "顶部标题栏：今日金额按日预算着色（正常绿色、超预算 50% 以内橙色、超过 50% 红色；未启用或不设日预算时正常为绿色）；本周金额按费用较上周环比着色（明显上升红色、上升橙色、下降或平稳绿色）；今日命中率低于 90% 红色、90%–不足 95% 橙色、95% 及以上绿色；本周命中率仅在橙色或红色预警时显示。"),
+          h("p", null, "顶部标题栏：今日金额按日预算着色（正常绿色、超预算 50% 以内橙色、超过 50% 红色；未启用或不设日预算时正常为绿色）；本周金额按费用较上周环比着色（明显上升红色、上升橙色、下降或平稳绿色），若启用月预算且本月消费已超月预算则本周金额也标红；今日命中率低于 90% 红色、90%–不足 95% 橙色、95% 及以上绿色；本周命中率仅在橙色或红色预警时显示。"),
           h("ul", null,
             h("li", null, "红色：预算超限、费用环比明显上升或缓存命中率明显下降"),
             h("li", null, "橙色：费用或缓存命中率有较明显的不利变化"),
@@ -896,6 +1033,7 @@ window.__ModuleLoader__.load({
     exports.budgetTone = budgetTone;
     exports.weekCostTone = weekCostTone;
     exports.showWeekHit = showWeekHit;
+    exports.chartRange = chartRange;
     return module.exports;
   },
 });

@@ -6,6 +6,7 @@ import {
   dueTimesForDay,
   lastScheduledAt,
   nextScheduledAt,
+  safeCutoffFor,
 } from '../src/scheduler.js'
 import { formatDateTime, msToParts } from '../src/time.js'
 
@@ -40,18 +41,21 @@ test('next scheduled instant is strictly after now', () => {
   assert.equal(fmt(lastScheduledAt(at('2026-12-24', '01:00'))), '2026-12-24 01:00')
 })
 
-test('safety lag and whole-hour cutoff match the specification examples', () => {
-  assert.equal(fmt(cutoffFor(at('2026-12-24', '01:00'))), '2026-12-24 00:00')
-  assert.equal(fmt(cutoffFor(at('2026-12-24', '07:00'))), '2026-12-24 06:00')
-  assert.equal(fmt(cutoffFor(at('2026-12-24', '13:00'))), '2026-12-24 12:00')
-  assert.equal(fmt(cutoffFor(at('2026-12-24', '19:00'))), '2026-12-24 18:00')
-  assert.equal(fmt(cutoffFor(at('2026-12-24', '18:03'))), '2026-12-24 17:00')
-  assert.equal(fmt(cutoffFor(at('2026-12-24', '00:30'))), '2026-12-23 23:00')
+test('fetch cutoff includes the in-progress hour; safe boundary lags one hour', () => {
+  assert.equal(fmt(cutoffFor(at('2026-12-24', '01:00'))), '2026-12-24 02:00')
+  assert.equal(fmt(cutoffFor(at('2026-12-24', '07:00'))), '2026-12-24 08:00')
+  assert.equal(fmt(cutoffFor(at('2026-12-24', '13:00'))), '2026-12-24 14:00')
+  assert.equal(fmt(cutoffFor(at('2026-12-24', '19:00'))), '2026-12-24 20:00')
+  assert.equal(fmt(cutoffFor(at('2026-12-24', '18:03'))), '2026-12-24 19:00')
+  assert.equal(fmt(cutoffFor(at('2026-12-24', '00:30'))), '2026-12-24 01:00')
+  assert.equal(fmt(safeCutoffFor(at('2026-12-24', '01:00'))), '2026-12-24 00:00')
+  assert.equal(fmt(safeCutoffFor(at('2026-12-24', '01:30'))), '2026-12-24 00:00')
+  assert.equal(fmt(safeCutoffFor(at('2026-12-24', '02:00'))), '2026-12-24 01:00')
 })
 
 test('01:00 on the first of a month closes the previous month at midnight', () => {
   const cutoff = cutoffFor(at('2027-01-01', '01:00'))
-  assert.equal(fmt(cutoff), '2027-01-01 00:00')
-  assert.equal(msToParts(cutoff - 1, 480).date, '2026-12-31')
+  assert.equal(fmt(cutoff), '2027-01-01 02:00')
+  assert.equal(msToParts(cutoff - 7_200_000 - 1, 480).date, '2026-12-31')
   assert.equal(msToParts(cutoff, 480).date, '2027-01-01')
 })

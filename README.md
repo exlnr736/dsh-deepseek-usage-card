@@ -11,17 +11,18 @@ DeepSeek Harness 的小型本地用量看板：顶部居中显示今日/本周�
 - 趋势图：费用、Token、缓存命中率、峰谷比；支持导出 SVG / PNG。
 - 峰谷消耗比：按北京时间工作日 09:00–12:00、14:00–18:00 为峰时，内置 2026–2027 节假日；仅带小时明细的区间可计算。
 - 按月保存本地 JSON，支持预算、小数位、拉取周期、历史回补天数、JSON/CSV 导入导出、按范围删除。
+- 每次启动 DSH 会立即刷新一次；之后按设定的时间间隔拉取。
 - 面板标题栏固定；点击面板外收起；原始数据默认折叠；“说明”页包含完整规则与本地文件说明。
 
 ## 安装
 
 需要 DSH 桌面版或 Web 版；按项目 `package.json` 要求 Node ≥ 22.18。
 
-1. 从 [Releases](../../releases) 下载 `dsh-deepseek-usage-card-0.1.4.tgz`。
+1. 从 [Releases](../../releases) 下载 `dsh-deepseek-usage-card-0.1.5.tgz`。
 2. 在 DSH 的插件管理中添加这个本地包；或使用 DSH CLI：
 
    ```powershell
-   dsh plugin --profile <profile> add file:<path-to>/dsh-deepseek-usage-card-0.1.4.tgz
+   dsh plugin --profile <profile> add file:<path-to>/dsh-deepseek-usage-card-0.1.5.tgz
    ```
 
    开发时也可以直接在插件管理器选择源码目录。
@@ -38,6 +39,10 @@ JSON.parse(localStorage.getItem('userToken')).value
 ```
 
 也可以用环境变量 `DEEPSEEK_PLATFORM_TOKEN` 提供。
+
+### 凭据安全
+
+`userToken` 等同平台登录凭证：只保存在本机，不回显，不进入日志或导出。它无法隔离同一 Windows 账户下拥有文件读取权限的其他程序或 DSH 工具；需要更强隔离时，请使用独立系统账户/虚拟机，或改用环境变量 `DEEPSEEK_PLATFORM_TOKEN` 并删除本机凭据文件。怀疑泄露时请先在平台退出并重新登录，再更新插件凭据。
 
 ## 本地数据
 
@@ -58,6 +63,7 @@ JSON.parse(localStorage.getItem('userToken')).value
 
 - 平台用量接口是非公开接口，可能随平台更新失效；失效时按上面的方式回退到缓存。
 - 平台只保留最近两天的小时数据；更早日期只保存日汇总，峰谷比在这些区间显示 N/A。
+- 每次拉取会包含当前正在进行的小时并在界面显示（与平台当前累计值一致）；最近 1–2 小时是临时数据，下次刷新会重新拉取并覆盖，再之后才视为稳定。
 - 时区为固定 UTC 偏移（默认北京时间），不支持夏令时地区。
 - 面向 DSH `0.3.0-rc.4` 编写；其他版本未验证。
 

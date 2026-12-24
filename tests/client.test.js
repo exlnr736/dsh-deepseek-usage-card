@@ -91,6 +91,9 @@ test('top-bar week cost tone follows the weekly fee alert level', () => {
   assert.equal(exports.weekCostTone([{ level: 'good', text: '本周消费较上周下降（-25%）：¥8，上周 ¥10' }], true), 'green')
   assert.equal(exports.weekCostTone([], true), 'green')
   assert.equal(exports.weekCostTone([], false), 'neutral')
+  const monthlyOver = [{ level: 'error', text: '本月消费 ¥68.09 已超过月预算 ¥50.00。' }]
+  assert.equal(exports.weekCostTone([{ level: 'good', text: '本周消费较上周下降（-25%）：¥8，上周 ¥10' }], true, monthlyOver), 'red')
+  assert.equal(exports.weekCostTone([], true, [{ level: 'error', text: '今日消费 ¥10 已超过日预算 ¥5。' }]), 'green')
 })
 
 test('weekly hit rate is shown only for orange/red warnings', () => {
@@ -99,4 +102,23 @@ test('weekly hit rate is shown only for orange/red warnings', () => {
   assert.equal(exports.showWeekHit('orange'), true)
   assert.equal(exports.showWeekHit('green'), false)
   assert.equal(exports.showWeekHit('neutral'), false)
+})
+
+test('chart range follows min/max padding, hit-rate 100% cap, and peak/valley preset cap', () => {
+  const { exports } = loadClient()
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  const cases = [
+    [[100, 200], 'cost', 2000, 90, 220],
+    [[0], 'cost', 2000, 0, 1],
+    [[90, 98.5], 'hitRate', 2000, 81, 100],
+    [[0, 50, 120], 'hitRate', 2000, 0, 100],
+    [[100, 1500, 5000], 'peakValley', 2000, 90, 2000],
+    [[100, 1500], 'peakValley', 2000, 90, 1650],
+    [[500], 'peakValley', 2000, 450, 550],
+  ]
+  for (const [values, metric, cap, lo, hi] of cases) {
+    const range = exports.chartRange(values, metric, cap)
+    assert.ok(range && near(range.lo, lo) && near(range.hi, hi), `${metric} ${JSON.stringify(values)} → ${JSON.stringify(range)}`)
+  }
+  assert.equal(exports.chartRange([], 'cost', 2000), null)
 })
