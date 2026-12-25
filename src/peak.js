@@ -48,6 +48,14 @@ function holidayDays(ranges = PEAK_RANGES) {
 
 export const PEAK_HOLIDAY_DAYS = holidayDays()
 
+/** Replace the active holiday-day set in place for all callers of isPeakAtMs. */
+export function setPeakHolidayRanges(ranges) {
+  const days = holidayDays(ranges)
+  PEAK_HOLIDAY_DAYS.clear()
+  for (const day of days) PEAK_HOLIDAY_DAYS.add(day)
+  return PEAK_HOLIDAY_DAYS
+}
+
 /**
  * Whether an instant falls in a peak-pricing period in Beijing time.
  * @param {number} ms epoch milliseconds

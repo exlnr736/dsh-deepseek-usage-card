@@ -9,7 +9,7 @@ DeepSeek Harness 的小型本地用量看板：顶部居中显示今日/本周�
 - 顶部纯文字状态：今日消费、Token、缓存命中率、本周消费；金额/命中率按预算、周趋势和命中率阈值着色，本周命中率只在预警时显示。
 - 报告：日 / 周 / 月 / 季 / 年汇总与上一周期环比，本地红/橙/绿提醒；周/月提醒在对应报告周期内查看。
 - 趋势图：费用、Token、缓存命中率、峰谷比；支持导出 SVG / PNG。
-- 峰谷消耗比：按北京时间工作日 09:00–12:00、14:00–18:00 为峰时，内置 2026–2027 节假日；仅带小时明细的区间可计算。
+- 峰谷消耗比：按北京时间工作日 09:00–12:00、14:00–18:00 为峰时，内置 2026–2027 节假日，并在每年检查日后首次启动时自动检查公开更新表；仅带小时明细的区间可计算。
 - 按月保存本地 JSON，支持预算、小数位、拉取周期、历史回补天数、JSON/CSV 导入导出、按范围删除。
 - 每次启动 DSH 会立即刷新一次；之后按设定的时间间隔拉取。
 - 面板标题栏固定；点击面板外收起；原始数据默认折叠；“说明”页包含完整规则与本地文件说明。
@@ -18,11 +18,11 @@ DeepSeek Harness 的小型本地用量看板：顶部居中显示今日/本周�
 
 需要 DSH 桌面版或 Web 版；按项目 `package.json` 要求 Node ≥ 22.18。
 
-1. 从 [Releases](../../releases) 下载 `dsh-deepseek-usage-card-0.1.5.tgz`。
+1. 从 [Releases](../../releases) 下载 `dsh-deepseek-usage-card-0.1.6.tgz`。
 2. 在 DSH 的插件管理中添加这个本地包；或使用 DSH CLI：
 
    ```powershell
-   dsh plugin --profile <profile> add file:<path-to>/dsh-deepseek-usage-card-0.1.5.tgz
+   dsh plugin --profile <profile> add file:<path-to>/dsh-deepseek-usage-card-0.1.6.tgz
    ```
 
    开发时也可以直接在插件管理器选择源码目录。
@@ -46,7 +46,7 @@ JSON.parse(localStorage.getItem('userToken')).value
 
 ## 本地数据
 
-默认位于 `%USERPROFILE%\.dsh\plugins\deepseek-usage\`：`credentials.json`（仅本机凭据）、`config.json`、`meta.json`、`YYYY-MM.json`。`userToken` 不写入日志、导出备份或 Git 仓库；本仓库不包含任何真实用量数据。
+默认位于 `%USERPROFILE%\.dsh\plugins\deepseek-usage\`：`credentials.json`（仅本机凭据）、`config.json`、`meta.json`、`YYYY-MM.json`、`holidays-cache.json`（公开节假日表缓存）。`userToken` 不写入日志、导出备份或 Git 仓库；本仓库不包含任何真实用量数据。
 
 `userToken` 等价于平台登录凭证，请像密码一样保管。界面使用密码输入框且不回显；凭据只写入本机 `credentials.json`（程序尝试设为 0600，Windows 下实际访问控制由用户目录 ACL 决定）。
 
@@ -54,6 +54,7 @@ JSON.parse(localStorage.getItem('userToken')).value
 
 - 无第三方依赖，只用 Node 内置模块；不调用 LLM、不启动子进程、不注册 hook。
 - 仅在同步时访问 `platform.deepseek.com` 的用量/消费接口；不上传用量数据到其他服务。
+- 每年 12 月 31 日 12:00（北京时间）后的首次启动，会异步检查 `cdn.jsdelivr.net` 上的公开 `data/holidays.json`；不携带凭据或用量数据，失败继续使用现有表。
 - 只读写自己的插件数据目录；通过 DSH 的可选 `shell.overlay` 插槽显示一个前端面板，设置与刷新请求只走本机回环的宿主路由，并校验 CSRF。
 - 本项目不需要也不申请 hook；除上面的能力外没有额外权限，因此在这里用文字明确说明。
 

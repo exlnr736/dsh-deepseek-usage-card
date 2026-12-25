@@ -3,6 +3,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { bindCleanup, resolveWebServer } from './adapter/dsh.js'
 import { createUsageService, defaultDataDir } from './service.js'
+import { createHolidayUpdater } from './holiday-updater.js'
 
 export const name = 'deepseek-usage-card'
 export const API_PATH = '/dsh-usage-card/api'
@@ -59,6 +60,7 @@ export function apply(ctx) {
   const logger = console
   const dataDir = process.env.DSH_USAGE_CARD_DATA_DIR || defaultDataDir()
   const service = createUsageService({ dataDir, logger })
+  const holidayUpdater = createHolidayUpdater({ dataDir, logger })
   let removeRoute = null
   let disposed = false
 
@@ -66,6 +68,7 @@ export function apply(ctx) {
     if (disposed) return
     disposed = true
     service.dispose()
+    holidayUpdater.dispose()
     if (removeRoute !== null) {
       try {
         removeRoute()
@@ -76,6 +79,7 @@ export function apply(ctx) {
     }
   }
   bindCleanup(ctx, cleanup)
+  void holidayUpdater.start().catch((error) => logger.warn?.('[deepseek-usage-card] 节假日更新检查失败：', error && error.message ? error.message : String(error)))
 
   const webServer = resolveWebServer(ctx)
   if (!webServer || typeof webServer.register !== 'function') {
