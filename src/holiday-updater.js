@@ -107,7 +107,7 @@ export function createHolidayUpdater(options = {}) {
   const now = options.now ?? (() => Date.now())
   const logger = options.logger ?? console
   const sourceUrl = options.sourceUrl ?? HOLIDAY_SOURCE_URL
-  const timeoutMs = Math.max(1000, Number(options.timeoutMs) || 15000)
+  const timeoutMs = Math.max(10, Number(options.timeoutMs) || 15000)
   const applyRanges = options.applyRanges ?? setPeakHolidayRanges
   const cachePath = holidayCachePath(dataDir)
   let active = {
@@ -143,7 +143,10 @@ export function createHolidayUpdater(options = {}) {
     if (raw) {
       try {
         const cached = parseHolidayDocument(raw, 'cache')
-        const lastCheckAt = Number.isFinite(raw.lastCheckAt) ? raw.lastCheckAt : 0
+        const storedCheckAt = Number.isFinite(raw.lastCheckAt) && raw.lastCheckAt >= 0 ? raw.lastCheckAt : 0
+        // A clock rollback or hand-edited cache must not suppress the next
+        // annual check indefinitely. Ignore timestamps far in the future.
+        const lastCheckAt = storedCheckAt > now() + 24 * 60 * 60 * 1000 ? 0 : storedCheckAt
         if (compareHolidayVersions(cached.version, PEAK_CALENDAR_VERSION) > 0 && coversExistingHolidays(PEAK_RANGES, cached.ranges)) {
           active = { ...cached, lastCheckAt }
           applyRanges(cached.ranges)
