@@ -144,19 +144,22 @@ export function createHolidayUpdater(options = {}) {
       try {
         const cached = parseHolidayDocument(raw, 'cache')
         const lastCheckAt = Number.isFinite(raw.lastCheckAt) ? raw.lastCheckAt : 0
-        if (compareHolidayVersions(cached.version, PEAK_CALENDAR_VERSION) > 0) {
+        if (compareHolidayVersions(cached.version, PEAK_CALENDAR_VERSION) > 0 && coversExistingHolidays(PEAK_RANGES, cached.ranges)) {
           active = { ...cached, lastCheckAt }
           applyRanges(cached.ranges)
           return
         }
-        active = {
-          version: PEAK_CALENDAR_VERSION,
-          updated: undefined,
-          ranges: PEAK_RANGES.map(([from, to]) => [from, to]),
-          lastCheckAt,
+        if (compareHolidayVersions(cached.version, PEAK_CALENDAR_VERSION) <= 0) {
+          active = {
+            version: PEAK_CALENDAR_VERSION,
+            updated: undefined,
+            ranges: PEAK_RANGES.map(([from, to]) => [from, to]),
+            lastCheckAt,
+          }
+          applyRanges(PEAK_RANGES)
+          return
         }
-        applyRanges(PEAK_RANGES)
-        return
+        logger.warn?.('[deepseek-usage-card] 节假日缓存缺少已有日期，已使用内置表')
       } catch (error) {
         logger.warn?.('[deepseek-usage-card] 节假日缓存无效，已使用内置表')
       }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -163,4 +163,28 @@ test('a newer holiday table that drops existing dates is rejected', async (t) =>
   assert.equal(updater.getActive().version, PEAK_CALENDAR_VERSION)
   assert.deepEqual(applied, PEAK_RANGES.map(([from, to]) => [from, to]))
   assert.equal(existsSync(holidayCachePath(dir)), false)
+})
+
+test('a hand-edited cache that drops existing dates is ignored', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsuc-holiday-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(holidayCachePath(dir), JSON.stringify({
+    version: '2028.1.1',
+    updated: '2027-11-01',
+    ranges: [['2028-01-01', '2028-01-03']],
+    lastCheckAt: localMs('2028-01-05', 12),
+  }))
+  let calls = 0
+  let applied = null
+  const updater = createHolidayUpdater({
+    dataDir: dir,
+    fetchImpl: async () => { calls += 1; return new Response('{}', { status: 200 }) },
+    now: () => localMs('2026-12-25', 12),
+    logger: silent,
+    applyRanges: (ranges) => { applied = ranges },
+  })
+  assert.equal(await updater.start(), null)
+  assert.equal(calls, 0)
+  assert.equal(updater.getActive().version, PEAK_CALENDAR_VERSION)
+  assert.deepEqual(applied, PEAK_RANGES.map(([from, to]) => [from, to]))
 })
