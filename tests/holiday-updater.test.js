@@ -48,7 +48,7 @@ test('startup-only holiday check updates, caches, and does not refetch after the
   const remote = {
     version: '2028.1.1',
     updated: '2027-11-01',
-    ranges: [['2028-01-01', '2028-01-03'], ['2028-10-01', '2028-10-07']],
+    ranges: [...PEAK_RANGES.map(([from, to]) => [from, to]), ['2028-01-01', '2028-01-03'], ['2028-10-01', '2028-10-07']],
   }
   let calls = 0
   let applied = null
@@ -94,6 +94,72 @@ test('failed holiday check keeps the built-in table and writes no check record',
   const result = await updater.start()
   assert.equal(result.ok, false)
   assert.equal(result.updated, false)
+  assert.equal(updater.getActive().version, PEAK_CALENDAR_VERSION)
+  assert.deepEqual(applied, PEAK_RANGES.map(([from, to]) => [from, to]))
+  assert.equal(existsSync(holidayCachePath(dir)), false)
+})
+
+test('no holiday network request is made before the first due date', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsuc-holiday-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  let calls = 0
+  let applied = null
+  const updater = createHolidayUpdater({
+    dataDir: dir,
+    fetchImpl: async () => { calls += 1; return new Response('{}', { status: 200 }) },
+    now: () => localMs('2026-12-25', 12),
+    logger: silent,
+    applyRanges: (ranges) => { applied = ranges },
+  })
+  assert.equal(await updater.start(), null)
+  assert.equal(calls, 0)
+  assert.deepEqual(applied, PEAK_RANGES.map(([from, to]) => [from, to]))
+  assert.equal(updater.getActive().version, PEAK_CALENDAR_VERSION)
+})
+
+test('a same-version holiday response records the check without replacing ranges', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsuc-holiday-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const nowMs = localMs('2028-01-05', 12)
+  let calls = 0
+  const updater = createHolidayUpdater({
+    dataDir: dir,
+    fetchImpl: async () => {
+      calls += 1
+      return new Response(JSON.stringify({ version: PEAK_CALENDAR_VERSION, ranges: PEAK_RANGES }), { status: 200 })
+    },
+    now: () => nowMs,
+    logger: silent,
+    applyRanges: () => {},
+  })
+  const result = await updater.start()
+  assert.equal(result.ok, true)
+  assert.equal(result.updated, false)
+  assert.equal(calls, 1)
+  const cache = JSON.parse(readFileSync(holidayCachePath(dir), 'utf8'))
+  assert.equal(cache.version, PEAK_CALENDAR_VERSION)
+  assert.equal(cache.lastCheckAt, nowMs)
+  assert.equal(await updater.checkForUpdate().then((r) => r.updated), false)
+})
+
+test('a newer holiday table that drops existing dates is rejected', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsuc-holiday-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  let applied = null
+  const updater = createHolidayUpdater({
+    dataDir: dir,
+    fetchImpl: async () => new Response(JSON.stringify({
+      version: '2028.1.1',
+      ranges: [['2028-01-01', '2028-01-03']],
+    }), { status: 200 }),
+    now: () => localMs('2028-01-05', 12),
+    logger: silent,
+    applyRanges: (ranges) => { applied = ranges },
+  })
+  const result = await updater.start()
+  assert.equal(result.ok, false)
+  assert.equal(result.updated, false)
+  assert.match(result.error, /缺少已有日期/)
   assert.equal(updater.getActive().version, PEAK_CALENDAR_VERSION)
   assert.deepEqual(applied, PEAK_RANGES.map(([from, to]) => [from, to]))
   assert.equal(existsSync(holidayCachePath(dir)), false)

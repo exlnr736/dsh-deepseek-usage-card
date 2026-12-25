@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PEAK_CALENDAR_VERSION, PEAK_RANGES, setPeakHolidayRanges } from './peak.js'
+import { PEAK_CALENDAR_VERSION, PEAK_RANGES, holidayDays, setPeakHolidayRanges } from './peak.js'
 
 export const HOLIDAY_SOURCE_URL = 'https://cdn.jsdelivr.net/gh/exlnr736/dsh-deepseek-usage-card@main/data/holidays.json'
 export const HOLIDAY_CACHE_FILE = 'holidays-cache.json'
@@ -55,6 +55,14 @@ function isRealDate(text) {
 
 function inclusiveDays(from, to) {
   return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1
+}
+
+function coversExistingHolidays(existingRanges, nextRanges) {
+  const next = holidayDays(nextRanges)
+  for (const date of holidayDays(existingRanges)) {
+    if (!next.has(date)) return false
+  }
+  return true
 }
 
 /** Validate an external/cached holiday document and return a detached copy. */
@@ -217,6 +225,12 @@ export function createHolidayUpdater(options = {}) {
         if (disposed) return { ok: false, updated: false, version: active.version, error: '插件已停用' }
         const currentMs = now()
         if (compareHolidayVersions(remote.version, active.version) > 0) {
+          // Holiday tables are cumulative. Refuse a newer document that drops
+          // dates already in force, so historical peak/off-peak totals cannot
+          // silently change because an older year was omitted.
+          if (!coversExistingHolidays(active.ranges, remote.ranges)) {
+            return { ok: false, updated: false, version: active.version, error: '新节假日表缺少已有日期' }
+          }
           try {
             writeCache(remote, currentMs)
           } catch (error) {
