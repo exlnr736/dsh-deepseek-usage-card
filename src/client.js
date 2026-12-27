@@ -155,32 +155,30 @@ window.__ModuleLoader__.load({
       if (n < 95) return "orange";
       return "green";
     }
-    /** Top-bar budget tone: within budget green; <=50% over orange; >50% over red. */
+    /** Top-bar budget tone: <=100% green, >100% through 120% orange, >120% red. */
     function budgetTone(actual, budget, enabled, hasData) {
       if (hasData === false || actual === null || actual === undefined || !Number.isFinite(Number(actual))) return "neutral";
       const a = Number(actual);
       const b = Number(budget);
       if (enabled === true && Number.isFinite(b) && b > 0) {
-        if (a > b * 1.5) return "red";
+        if (a > b * 1.2) return "red";
         if (a > b) return "orange";
       }
       return "green";
     }
-    /** Week cost uses the week-over-week fee alert; an exceeded monthly budget turns it red. */
-    function weekCostTone(weekAlerts, hasData, budgetAlerts) {
+    /** Weekly reference = 25% of monthly budget + 100% of daily budget. */
+    function weekBudgetReference(config) {
+      if (!config || config.budgetEnabled !== true) return null;
+      const daily = Number(config.dailyBudget);
+      const monthly = Number(config.monthlyBudget);
+      if (!Number.isFinite(daily) || daily <= 0 || !Number.isFinite(monthly) || monthly <= 0) return null;
+      return monthly * 0.25 + daily;
+    }
+    /** Week cost uses the same 100%/120% thresholds against its budget reference. */
+    function weekCostTone(actual, config, hasData) {
       if (hasData === false) return "neutral";
-      const budgets = Array.isArray(budgetAlerts) ? budgetAlerts : [];
-      const monthly = budgets.find((a) => a && typeof a.text === "string" && /月预算/.test(a.text));
-      if (monthly) {
-        if (monthly.level === "error") return "red";
-        if (monthly.level === "warn") return "orange";
-      }
-      const list = Array.isArray(weekAlerts) ? weekAlerts : [];
-      const feeAlert = list.find((a) => a && typeof a.text === "string" && /消费/.test(a.text));
-      if (!feeAlert) return "green";
-      if (feeAlert.level === "error") return "red";
-      if (feeAlert.level === "warn") return "orange";
-      return "green";
+      const enabled = Boolean(config && config.budgetEnabled === true);
+      return budgetTone(actual, weekBudgetReference(config), enabled, hasData);
     }
     /** Week hit rate is only shown while it is an orange/red warning. */
     function showWeekHit(tone) {
@@ -783,7 +781,7 @@ window.__ModuleLoader__.load({
       const weekHas = !!(data && data.week && data.week.hasData);
       const todayCostTone = data ? budgetTone(data.today?.totals?.R, data.config?.dailyBudget, data.config?.budgetEnabled, todayHas) : "neutral";
       const todayHitTone = data && data.today?.metrics?.cacheHitRate ? hitTone(data.today.metrics.cacheHitRate.value) : "neutral";
-      const weekCostToneValue = data ? weekCostTone(data.weekAlerts, weekHas, data.alerts) : "neutral";
+      const weekCostToneValue = data ? weekCostTone(data.week?.totals?.R, data.config, weekHas) : "neutral";
       const weekHitTone = data && data.week?.metrics?.cacheHitRate ? hitTone(data.week.metrics.cacheHitRate.value) : "neutral";
 
       const bar = h("button", { ref: barRef, type: "button", className: "dsuc-bar", "aria-expanded": open, "aria-label": "打开 DeepSeek 用量看板", title: "点击展开 / 收起用量看板", onClick: () => { if (!open) setTab("overview"); setOpen(!open); } },
@@ -845,7 +843,7 @@ window.__ModuleLoader__.load({
           ),
           periodAlerts.length > 0 ? h("div", { className: "dsuc-stack", style: { gap: "4px" } }, periodAlerts.map((a, i) => h("div", { key: "ralert" + i, className: "dsuc-alert " + (a.level || "info") }, a.text))) : null,
           h(PeriodBlock, { summary: cur, title: cur.label }),
-          h("details", { className: "dsuc-details" },
+          h("details", { className: "dsuc-details", open: true },
             h("summary", null, "对比：" + prev.label + "（" + dateRange(prev) + "）" + (prev.coverage && prev.coverage.complete ? "" : " · 覆盖不完整")),
             h(PeriodBlock, { summary: prev, title: prev.label })
           ),
@@ -957,11 +955,11 @@ window.__ModuleLoader__.load({
             h("li", null, h("code", null, "holidays-cache.json"), "：公开节假日表缓存与最近检查时间（不含凭据）")
           ),
           h("h4", null, "提醒与颜色"),
-          h("p", null, "顶部标题栏：今日金额按日预算着色（正常绿色、超预算 50% 以内橙色、超过 50% 红色；未启用或不设日预算时正常为绿色）；本周金额按费用较上周环比着色（明显上升红色、上升橙色、下降或平稳绿色），若启用月预算且本月消费已超月预算则本周金额也标红；今日命中率低于 90% 红色、90%–不足 95% 橙色、95% 及以上绿色；本周命中率仅在橙色或红色预警时显示。"),
+          h("p", null, "顶部标题栏与预算提醒：今日按日预算、本周按“月预算 25% + 日预算 100%”的周参考值、本月按月预算比较；不超过参考值绿色，超过但不超过 120% 橙色，超过 120% 红色。未启用预算或缺少对应预算时为绿色。今日命中率低于 90% 红色、90%–不足 95% 橙色、95% 及以上绿色；本周命中率仅在橙色或红色预警时显示。"),
           h("ul", null,
-            h("li", null, "红色：预算超限、费用环比明显上升或缓存命中率明显下降"),
-            h("li", null, "橙色：费用或缓存命中率有较明显的不利变化"),
-            h("li", null, "绿色：费用环比下降或缓存命中率提升"),
+            h("li", null, "红色：金额超过对应预算/参考值 120%，或缓存命中率明显下降"),
+            h("li", null, "橙色：金额超过预算/参考值但不超过 120%，或缓存命中率有较明显下降"),
+            h("li", null, "绿色：金额未超过预算/参考值（预算与金额类提醒不显示），或缓存命中率提升"),
             h("li", null, "蓝色：提示信息（如谷时消费为 0 导致峰谷比封顶）"),
             h("li", null, "周/月等周期提醒在“报告与图表”选择对应报告周期后查看；预算和最近完整日提醒在概览查看。")
           ),
@@ -1032,6 +1030,7 @@ window.__ModuleLoader__.load({
     exports.inject = ["slots"];
     exports.hitTone = hitTone;
     exports.budgetTone = budgetTone;
+    exports.weekBudgetReference = weekBudgetReference;
     exports.weekCostTone = weekCostTone;
     exports.showWeekHit = showWeekHit;
     exports.chartRange = chartRange;

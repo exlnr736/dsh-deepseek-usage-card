@@ -157,21 +157,46 @@ function rateOf(totals) {
   return raw.cacheHitRate
 }
 
+/** Budget tone: green through 100%, orange through 120%, red above 120%. */
+export function budgetRatioTone(actual, reference) {
+  const a = Number(actual)
+  const b = Number(reference)
+  if (actual === null || actual === undefined || !Number.isFinite(a)) return 'green'
+  if (reference === null || reference === undefined || !Number.isFinite(b) || b <= 0) return 'green'
+  if (a > b * 1.2) return 'red'
+  if (a > b) return 'orange'
+  return 'green'
+}
+
+/** Weekly reference = 25% of monthly budget + 100% of daily budget. */
+export function weekBudgetReference(config) {
+  if (!config || config.budgetEnabled !== true) return null
+  const daily = Number(config.dailyBudget)
+  const monthly = Number(config.monthlyBudget)
+  if (!Number.isFinite(daily) || daily <= 0 || !Number.isFinite(monthly) || monthly <= 0) return null
+  return monthly * 0.25 + daily
+}
+
 /** Local rules only; no notifications, no network, no model calls. */
-export function buildAlerts({ today, month, lastDays, config }) {
+export function buildAlerts({ today, week, month, lastDays, config }) {
   const alerts = []
   if (config.budgetEnabled === true) {
     const dailyBudget = Number(config.dailyBudget)
     const monthlyBudget = Number(config.monthlyBudget)
+    const addBudgetAlert = (actual, reference, text) => {
+      const tone = budgetRatioTone(actual, reference)
+      if (tone === 'green') return
+      alerts.push({ level: tone === 'red' ? 'error' : 'warn', text })
+    }
     if (Number.isFinite(dailyBudget) && dailyBudget > 0 && today?.totals?.R !== null && today?.totals?.R !== undefined) {
-      if (today.totals.R > dailyBudget) {
-        alerts.push({ level: 'error', text: `今日消费 ¥${today.totals.R.toFixed(2)} 已超过日预算 ¥${dailyBudget.toFixed(2)}。` })
-      }
+      addBudgetAlert(today.totals.R, dailyBudget, `今日消费 ¥${today.totals.R.toFixed(2)} 已超过日预算 ¥${(today.totals.R - dailyBudget).toFixed(2)}。`)
+    }
+    const weekReference = weekBudgetReference(config)
+    if (weekReference !== null && week?.totals?.R !== null && week?.totals?.R !== undefined) {
+      addBudgetAlert(week.totals.R, weekReference, `本周消费 ¥${week.totals.R.toFixed(2)} 已超过周参考值 ¥${(week.totals.R - weekReference).toFixed(2)}。`)
     }
     if (Number.isFinite(monthlyBudget) && monthlyBudget > 0 && month?.totals?.R !== null && month?.totals?.R !== undefined) {
-      if (month.totals.R > monthlyBudget) {
-        alerts.push({ level: 'error', text: `本月消费 ¥${month.totals.R.toFixed(2)} 已超过月预算 ¥${monthlyBudget.toFixed(2)}。` })
-      }
+      addBudgetAlert(month.totals.R, monthlyBudget, `本月消费 ¥${month.totals.R.toFixed(2)} 已超过月预算 ¥${(month.totals.R - monthlyBudget).toFixed(2)}。`)
     }
   }
   const days = Array.isArray(lastDays) ? lastDays.filter((d) => d && d.hasData && d.complete) : []
@@ -208,9 +233,10 @@ export function buildAlerts({ today, month, lastDays, config }) {
 
 /**
  * Local period-over-period alerts for week/month/quarter/year reports.
- * Colors: red = large unfavorable change, orange = notable unfavorable change,
- * green = improvement. Returns no alerts when the previous period is not
- * comparable or coverage is incomplete.
+ * Colors: red = large unfavorable change, orange = notable unfavorable change.
+ * Favorable fee changes stay silent (amount/budget alerts are only shown when
+ * orange or red); cache-hit improvements may still surface as green. Returns
+ * no alerts when the previous period is not comparable or coverage is incomplete.
  */
 export function buildReportAlerts(report) {
   const alerts = []
@@ -229,8 +255,6 @@ export function buildReportAlerts(report) {
       alerts.push({ level: 'error', text: `${curLabel}消费较${prevLabel}明显上升（${c.feePercent > 0 ? '+' : ''}${c.feePercent.toFixed(1)}%）：${amount}` })
     } else if (c.feePercent >= 20 && delta >= 0.5) {
       alerts.push({ level: 'warn', text: `${curLabel}消费较${prevLabel}上升（${c.feePercent > 0 ? '+' : ''}${c.feePercent.toFixed(1)}%）：${amount}` })
-    } else if (c.feePercent <= -20 && -delta >= 0.5) {
-      alerts.push({ level: 'good', text: `${curLabel}消费较${prevLabel}下降（${c.feePercent.toFixed(1)}%）：${amount}` })
     }
   }
   if (c.cacheHitPoints !== null && c.cacheHitPoints !== undefined) {
@@ -309,7 +333,7 @@ export function buildDashboardView({ records, coverage, view = 'week', nowMs, wa
     lastDays.push({ date, totals: daySummary.totals, hasData: daySummary.hasData, complete: daySummary.complete })
   }
   const monthSummary = selectedView === 'month' ? selected : summary('month', aggregate('month', periodBounds('month', anchorDate, weekStart)))
-  const alerts = buildAlerts({ today, month: monthSummary, lastDays, config })
+  const alerts = buildAlerts({ today, week, month: monthSummary, lastDays, config })
   report.alerts = selectedView === 'day' ? alerts : buildReportAlerts(report)
   const prevWeek = {
     ...summary('week', aggregate('week', previousPeriodBounds('week', weekBounds.fromDate, weekStart))),
