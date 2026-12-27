@@ -1,6 +1,6 @@
 {
   "name": "dsh-deepseek-usage-card",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Local DeepSeek platform usage dashboard for DeepSeek Harness: zero LLM calls, official platform usage API, compact top-center card.",
   "type": "module",
   "main": "src/index.js",
